@@ -1,0 +1,50 @@
+# docker compose up --build   ->   http://localhost:8000
+#
+# beacon   fills the warehouse with the generated demo month, then serves the dashboard
+# worker   syncs the real sources in config/sources.yaml on a timer and re-runs the analysis
+# postgres the warehouse
+
+x-beacon: &beacon
+  build: .
+  environment:
+    DATABASE_URL: postgresql://beacon:beacon@postgres:5432/beacon
+    BEACON_SYNC_INTERVAL: ${BEACON_SYNC_INTERVAL:-300}
+    BEACON_INGEST_TOKEN: ${BEACON_INGEST_TOKEN:-}
+    SENTINEL_URL: ${SENTINEL_URL:-}
+  depends_on:
+    postgres:
+      condition: service_healthy
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: beacon
+      POSTGRES_PASSWORD: beacon
+      POSTGRES_DB: beacon
+    volumes:
+      - warehouse:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U beacon -d beacon"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  beacon:
+    <<: *beacon
+    command: >
+      sh -c "python -m beacon demo &&
+             python -m beacon serve --host 0.0.0.0 --port 8000"
+    ports:
+      - "8000:8000"
+
+  worker:
+    <<: *beacon
+    command: python -m beacon worker
+    # To read your own projects, mount their SQLite files and point
+    # config/sources.yaml at them, for example:
+    # volumes:
+    #   - ../6-ask-your-database:/sources/ask-your-database:ro
+
+volumes:
+  warehouse:
