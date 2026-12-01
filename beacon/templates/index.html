@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Beacon · control center for AI apps</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+        <circle cx="12" cy="12" r="3.2" fill="currentColor"/>
+        <path d="M5.5 5.5a9.2 9.2 0 0 0 0 13M18.5 5.5a9.2 9.2 0 0 1 0 13" fill="none"
+              stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+      </svg>
+      <h1>Beacon</h1>
+      <span class="muted">control center for AI apps</span>
+    </div>
+    <div class="controls">
+      <span id="as-of" class="muted"></span>
+      <div class="switch" role="group" aria-label="Data set">
+        <button type="button" data-dataset="demo" aria-pressed="true">Demo (generated)</button>
+        <button type="button" data-dataset="real" aria-pressed="false">Real projects</button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <p id="error" class="banner" hidden></p>
+    <p id="empty" class="banner" hidden></p>
+
+    <section class="tiles" id="tiles" aria-label="Totals"></section>
+
+    <section class="grid two">
+      <article class="card fill">
+        <header><h2>Cost per day, by service</h2><span class="muted">US dollars</span></header>
+        <div class="chart tall"><canvas id="cost-chart" role="img"
+             aria-label="Stacked bars: cost per day for every service"></canvas></div>
+      </article>
+      <article class="card">
+        <header><h2>Open alerts</h2><span class="muted" id="alert-count"></span></header>
+        <ul id="alerts" class="alerts"></ul>
+      </article>
+    </section>
+
+    <section class="card">
+      <header><h2>Services</h2><span class="muted">select a row for details</span></header>
+      <div class="scroll">
+        <table id="services">
+          <thead><tr>
+            <th>Service</th><th class="num">Calls</th><th class="num">Cost</th>
+            <th class="num">Last 7 days</th><th class="num">Cost / call</th>
+            <th class="num">p95</th><th class="num">Errors</th><th class="num">Cache</th>
+            <th class="num">Pass rate</th><th>Source</th>
+          </tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card" id="detail" hidden>
+      <header>
+        <h2 id="detail-title"></h2>
+        <span id="detail-gate" class="pill"></span>
+      </header>
+      <div class="facts" id="detail-facts"></div>
+      <div class="grid three">
+        <div><h3>Cost per call <span class="muted">$</span></h3>
+          <div class="chart"><canvas id="d-cost" role="img" aria-label="Cost per call per day"></canvas></div></div>
+        <div><h3>p95 latency <span class="muted">seconds</span></h3>
+          <div class="chart"><canvas id="d-p95" role="img" aria-label="p95 latency per day"></canvas></div></div>
+        <div><h3>Error rate <span class="muted">%</span></h3>
+          <div class="chart"><canvas id="d-err" role="img" aria-label="Error rate per day"></canvas></div></div>
+      </div>
+      <p class="muted small" id="detail-legend">
+        <span class="dot-anomaly"></span> a day the detector flagged as unusual
+      </p>
+      <ul id="detail-reasons" class="reasons"></ul>
+    </section>
+
+    <section class="grid half">
+      <article class="card">
+        <header><h2>Quality between versions</h2>
+          <span class="muted">two-proportion z-test</span></header>
+        <div class="scroll"><table id="quality">
+          <thead><tr><th>Service, suite</th><th>Before</th><th>After</th>
+            <th class="num">p-value</th><th>Verdict</th></tr></thead>
+          <tbody></tbody>
+        </table></div>
+      </article>
+      <article class="card">
+        <header><h2>Unusual days</h2><span class="muted">IsolationForest + robust z-score</span></header>
+        <div class="scroll"><table id="anomalies">
+          <thead><tr><th>Service, day</th><th>Metric</th>
+            <th class="num">Value</th><th class="num">Usual</th><th class="num">z</th></tr></thead>
+          <tbody></tbody>
+        </table></div>
+        <ul id="notes" class="reasons"></ul>
+      </article>
+    </section>
+  </main>
+
+  <footer class="muted small">
+    Beacon {{ version }} ·
+    <a href="/docs">API</a> · <a href="/metrics">Prometheus metrics</a> · <a href="/healthz">health</a>
+  </footer>
+
+  <script src="/static/vendor/chart.umd.min.js"></script>
+  <script src="/static/app.js"></script>
+</body>
+</html>

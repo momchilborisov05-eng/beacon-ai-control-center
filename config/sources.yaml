@@ -1,0 +1,15 @@
+# Where the real projects keep their SQLite files.
+# Relative paths are resolved against this folder. A file that is missing is
+# reported as "unavailable" on the dashboard; it never stops the other sources.
+
+sources:
+  ask-your-database:
+    path: ../../6-ask-your-database/askdb.db
+  ecommerce-ops-agent:
+    path: ../../8-ecommerce-ops-agent/ops.db
+  pr-copilot:
+    path: ../../10-pr-copilot/pr_copilot.db
+  agentic-ai-hub:
+    path: ../../13-agentic-ai-hub/hub.db
+  agent-eval-lab:
+    path: ../../9-agent-eval-lab/eval_lab.db

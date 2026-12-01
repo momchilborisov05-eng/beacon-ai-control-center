@@ -30,9 +30,7 @@ def check_gate(engine: Engine, dataset: str, service: str, alpha: float = 0.05) 
     quality = quality[quality["service"] == service]
     compared = quality_regressions(quality, alpha)
     if not compared:
-        notes.append(
-            f"{len(quality)} evaluation(s) recorded for {service}: nothing to compare yet"
-        )
+        notes.append(f"{len(quality)} evaluation(s) recorded for {service}: nothing to compare yet")
     for r in compared:
         line = (
             f"{r['suite']}: {r['before']} ({r['before_version']}) -> "

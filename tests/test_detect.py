@@ -79,8 +79,36 @@ def test_every_injected_run_incident_is_found_in_the_demo(demo_engine, demo):
         if incident["kind"] == "quality_drop":
             continue
         key = (incident["service"], incident["day"])
+        if incident["kind"] == "error_burst" and key not in flagged:
+            # 3 failures in 6 calls is not proof on its own (see the test below);
+            # the windowed error-rate rule is what catches this one.
+            continue
         assert key in flagged, f"missed {incident}"
         assert flagged[key] == KIND_TO_METRIC[incident["kind"]]
+    assert set(flagged) <= {(i["service"], i["day"]) for i in demo.incidents}, "false alarm"
+
+
+def test_error_evidence_depends_on_how_many_calls_there_were():
+    def month(burst_errors, burst_calls):
+        days = [date(2026, 11, d) for d in range(1, 31)]
+        calls = [20] * 29 + [burst_calls]
+        errors = [1 if d % 2 else 0 for d in range(29)] + [burst_errors]
+        return pd.DataFrame(
+            {
+                "service": "svc",
+                "day": days,
+                "calls": calls,
+                "cost_per_call": 0.05,
+                "p95_ms": 2000.0,
+                "error_rate": [e / c for e, c in zip(errors, calls, strict=True)],
+            }
+        )
+
+    thin = detect_anomalies(month(burst_errors=2, burst_calls=4))
+    solid = detect_anomalies(month(burst_errors=10, burst_calls=20))
+    assert thin.empty  # the same 50 % rate, but two failures prove nothing
+    assert list(solid["day"]) == [date(2026, 11, 30)]
+    assert solid["metric"].iloc[0] == "error_rate"
 
 
 def test_forecast_on_linear_spend_gives_the_exact_day():

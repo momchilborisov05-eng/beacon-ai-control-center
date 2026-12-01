@@ -1,8 +1,9 @@
-﻿from datetime import UTC, datetime
+from datetime import UTC, datetime
+
+from test_rules import _quality
 
 from beacon import db
 from beacon.gate import check_gate
-from test_rules import _quality
 
 
 def test_improvement_passes(engine):

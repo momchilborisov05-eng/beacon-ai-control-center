@@ -159,8 +159,11 @@ def test_source_health_rule(engine):
 def test_anomaly_rule_on_the_demo(demo_engine, demo):
     rules = _rule(kind="anomaly", window_days=30)
     found = evaluate_rules(demo_engine, "demo", rules, demo.end)
-    expected = {i["service"] for i in demo.incidents if i["kind"] != "quality_drop"}
-    assert {b["service"] for b in found} == expected
+    clear = {
+        i["service"] for i in demo.incidents if i["kind"] in ("cost_spike", "latency_regression")
+    }
+    injected = {i["service"] for i in demo.incidents if i["kind"] != "quality_drop"}
+    assert clear <= {b["service"] for b in found} <= injected
     recent = _rule(kind="anomaly", window_days=1)
     quiet_day = demo.end + timedelta(days=3)
     assert evaluate_rules(demo_engine, "demo", recent, quiet_day) == []
@@ -186,3 +189,11 @@ def test_shipped_rules_file_is_valid_and_runs_on_the_demo(demo_engine, demo):
     assert len(rules["rules"]) >= 5
     found = evaluate_rules(demo_engine, "demo", rules, demo.end)
     assert any(b["rule"] == "quality-drop" and b["service"] == "agent-eval-lab" for b in found)
+
+
+def test_min_pass_rate_rule(engine):
+    _quality(engine, [(20, 22), (10, 22)])
+    rules = _rule(kind="min_pass_rate", threshold=0.4)
+    assert evaluate_rules(engine, "real", rules, START) == []
+    (found,) = evaluate_rules(engine, "real", _rule(kind="min_pass_rate", threshold=0.6), START)
+    assert found["value"] == pytest.approx(10 / 22) and "10/22" in found["message"]

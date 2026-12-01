@@ -18,13 +18,30 @@ from beacon import db, marts
 from beacon.config import check_dataset
 from beacon.detect import detect_anomalies, forecast_budget
 
-KINDS = {"error_rate", "p95_latency", "budget", "quality_drop", "anomaly", "source_health"}
+KINDS = {
+    "error_rate",
+    "p95_latency",
+    "budget",
+    "quality_drop",
+    "min_pass_rate",
+    "anomaly",
+    "source_health",
+}
 SEVERITIES = {"info", "warning", "critical"}
 METRIC_LABELS = {
     "cost_per_call": "cost per call",
     "p95_ms": "p95 latency",
     "error_rate": "error rate",
 }
+
+
+def format_metric(metric: str, value: float) -> str:
+    """A metric value the way a person reads it: $0.2969, 11.1 s, 50.0%."""
+    if metric == "error_rate":
+        return f"{value * 100:.1f}%"
+    if metric == "p95_ms":
+        return f"{value / 1000:.1f} s"
+    return f"${value:.4f}"
 
 
 def load_rules(path: str | Path) -> dict:
@@ -163,7 +180,11 @@ def find_breaches(engine: Engine, dataset: str, rules: dict, today: date) -> lis
                 )
                 breaches.append(
                     _breach(
-                        service, rule, text, f["projected"], budget,
+                        service,
+                        rule,
+                        text,
+                        f["projected"],
+                        budget,
                         severity="critical" if spent_out else None,
                     )  # fmt: skip
                 )
@@ -180,6 +201,19 @@ def find_breaches(engine: Engine, dataset: str, rules: dict, today: date) -> lis
                     _breach(r["service"], rule, text, r["p_value"], rule.get("alpha", 0.05))
                 )
 
+        elif kind == "min_pass_rate":
+            for (service, suite), group in quality.groupby(["service", "suite"], sort=True):
+                limit = _limit(rule, service)
+                last = group.sort_values("run_at").iloc[-1]
+                if limit is None or last["pass_rate"] >= limit:
+                    continue
+                text = (
+                    f"{suite}: {int(last['passed'])}/{int(last['scenarios'])} scenarios passed "
+                    f"({last['pass_rate']:.0%}, {last['agent_version']}); "
+                    f"the minimum is {limit:.0%}"
+                )
+                breaches.append(_breach(service, rule, text, last["pass_rate"], limit))
+
         elif kind == "anomaly":
             anomalies = detect_anomalies(daily[daily["day"] <= today] if len(daily) else daily)
             for service, group in anomalies.groupby("service", sort=True):
@@ -189,7 +223,8 @@ def find_breaches(engine: Engine, dataset: str, rules: dict, today: date) -> lis
                 last = group.sort_values("day").iloc[-1]
                 text = (
                     f"unusual {METRIC_LABELS[last['metric']]} on {last['day'].isoformat()}: "
-                    f"{last['value']:.4g} against a usual {last['usual']:.4g} "
+                    f"{format_metric(last['metric'], last['value'])} against a usual "
+                    f"{format_metric(last['metric'], last['usual'])} "
                     f"(robust z = {last['zscore']})"
                 )
                 breaches.append(_breach(service, rule, text, last["zscore"]))

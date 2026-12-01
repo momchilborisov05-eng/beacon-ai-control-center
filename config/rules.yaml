@@ -7,6 +7,7 @@
 #   budget         monthly spend; warns when the forecast passes the budget,
 #                  turns critical once the money is actually spent
 #   quality_drop   newest evaluation against the previous one (two-proportion z-test)
+#   min_pass_rate  newest evaluation passes a smaller share of scenarios than threshold
 #   anomaly        a day the detector flagged within the last window_days
 #   source_health  a source that could not be read at the last sync
 
@@ -37,6 +38,11 @@ rules:
     kind: quality_drop
     severity: critical
     alpha: 0.05
+
+  - name: min-pass-rate
+    kind: min_pass_rate
+    severity: warning
+    threshold: 0.6
 
   - name: unusual-day
     kind: anomaly

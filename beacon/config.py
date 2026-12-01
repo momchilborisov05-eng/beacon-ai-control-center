@@ -19,6 +19,7 @@ class Settings:
     demo_dir: Path
     sentinel_url: str | None
     sync_interval_s: int
+    ingest_token: str | None = None
 
 
 def get_settings() -> Settings:
@@ -30,6 +31,7 @@ def get_settings() -> Settings:
         demo_dir=Path(env.get("BEACON_DEMO_DIR") or ROOT / "demo_data"),
         sentinel_url=env.get("SENTINEL_URL") or None,
         sync_interval_s=int(env.get("BEACON_SYNC_INTERVAL") or 300),
+        ingest_token=env.get("BEACON_INGEST_TOKEN") or None,
     )
 
 

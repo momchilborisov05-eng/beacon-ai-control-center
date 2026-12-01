@@ -5,9 +5,10 @@ Two steps, on purpose:
 1. An IsolationForest (scikit-learn) looks at each service's days as points in
    three dimensions (cost per call, p95 latency, error rate) and proposes the
    days that are easiest to separate from the rest.
-2. A robust z-score (median and MAD, so one extreme day cannot hide itself)
-   confirms a proposal only when one metric is clearly out of range, and
-   names that metric.
+2. A second test confirms a proposal only when one metric is clearly worse
+   than usual, and names that metric: a robust z-score (median and MAD, so one
+   extreme day cannot hide itself) for cost and latency, an exact binomial
+   test for the error rate. Both account for how many calls the day had.
 
 The forest alone always flags a fixed share of days, even in a quiet month;
 the second step is what keeps quiet months quiet.
@@ -21,6 +22,7 @@ from datetime import date, timedelta
 
 import numpy as np
 import pandas as pd
+from scipy import stats
 from sklearn.ensemble import IsolationForest
 
 FEATURES = ["cost_per_call", "p95_ms", "error_rate"]
@@ -45,31 +47,51 @@ def detection_notes(daily: pd.DataFrame, min_days: int = 14) -> list[dict]:
     return notes
 
 
+def _error_z(errors: pd.Series, calls: pd.Series) -> np.ndarray:
+    """How surprising a day's error count is, as a z-score.
+
+    An exact binomial test: given the error rate of all the *other* days, how
+    likely are this many failures in this many calls? Two failures in six
+    calls and twenty in sixty are the same rate but not the same evidence.
+    """
+    others_rate = (errors.sum() - errors) / (calls.sum() - calls).clip(lower=1)
+    tail = stats.binom.sf(errors - 1, calls, others_rate.clip(0.01, 0.5))  # P(X >= errors)
+    z = stats.norm.isf(np.clip(tail, 1e-300, 1.0))
+    return np.where(errors > 0, z, 0.0)
+
+
 def _robust_z(group: pd.DataFrame) -> pd.DataFrame:
-    """Distance of every day from the service's usual level, per metric."""
+    """Distance of every day from the service's usual level, per metric.
+
+    Positive means worse (more expensive, slower, more errors).
+    """
     z = pd.DataFrame(index=group.index)
+    calls = group["calls"].astype(float).clip(lower=1)
+    # A day with a quarter of the usual calls is twice as noisy; widen its scale.
+    thin_day = np.sqrt((float(calls.median()) / calls).clip(lower=1.0))
     for feature in FEATURES:
         values = group[feature].astype(float)
-        if feature in LOG_FEATURES:
-            positive = values[values > 0]
-            floor = float(positive.min()) if len(positive) else 1.0
-            values = np.log(values.clip(lower=floor))
-            min_scale = 0.05  # about a 5 % wobble is never an anomaly
-        else:
-            # An error rate measured on n calls wobbles by sqrt(p(1-p)/n) on its own.
-            p = float(np.clip(values.mean(), 0.01, 0.5))
-            n = max(float(group["calls"].median()), 1.0)
-            min_scale = math.sqrt(p * (1 - p) / n)
+        if feature not in LOG_FEATURES:
+            z[feature] = _error_z((values * calls).round(), calls)
+            continue
+        positive = values[values > 0]
+        floor = float(positive.min()) if len(positive) else 1.0
+        values = np.log(values.clip(lower=floor))
         median = float(values.median())
         mad = float((values - median).abs().median())
-        z[feature] = (values - median) / max(1.4826 * mad, min_scale)
+        scale = max(1.4826 * mad, 0.05)  # about a 5 % wobble is never an anomaly
+        z[feature] = (values - median) / (scale * thin_day)
     return z
 
 
 def detect_anomalies(
-    daily: pd.DataFrame, min_days: int = 14, contamination: float = 0.08
+    daily: pd.DataFrame, min_days: int = 14, contamination: float = 0.08, confirm: bool = True
 ) -> pd.DataFrame:
-    """Unusual days per service. Services with too little history are skipped."""
+    """Unusual days per service. Services with too little history are skipped.
+
+    ``confirm=False`` returns every day the forest proposed, without the z-score
+    check. The benchmark uses it to show what that second step is worth.
+    """
     rows = []
     for service, group in daily.groupby("service", sort=True):
         group = group.sort_values("day")
@@ -83,8 +105,9 @@ def detect_anomalies(
         scores = -forest.score_samples(z.to_numpy())
         for position in np.flatnonzero(proposed):
             day_z = z.iloc[position]
-            metric = str(day_z.abs().idxmax())
-            if abs(day_z[metric]) < Z_MIN:
+            # Only the "worse" side counts: a cheaper or faster day is not an incident.
+            metric = str(day_z.idxmax())
+            if confirm and day_z[metric] < Z_MIN:
                 continue
             rows.append(
                 {

@@ -20,9 +20,7 @@ class HubAdapter(Adapter):
     title = "Agentic AI Hub"
 
     def fetch_runs(self) -> pd.DataFrame:
-        src = self.read(
-            "runs", ["id", "status", "model", "usage_json", "created_at", "updated_at"]
-        )
+        src = self.read("runs", ["id", "status", "model", "usage_json", "created_at", "updated_at"])
         usage = pd.DataFrame([parse_json(v) for v in src["usage_json"]], index=src.index)
 
         def field(name: str) -> pd.Series:
@@ -30,9 +28,7 @@ class HubAdapter(Adapter):
                 return pd.to_numeric(usage[name], errors="coerce")
             return pd.Series(float("nan"), index=src.index)
 
-        wall_ms = (
-            to_utc(src["updated_at"]) - to_utc(src["created_at"])
-        ).dt.total_seconds() * 1000
+        wall_ms = (to_utc(src["updated_at"]) - to_utc(src["created_at"])).dt.total_seconds() * 1000
         active_ms = field("active_seconds") * 1000
         return finish_runs(
             pd.DataFrame(

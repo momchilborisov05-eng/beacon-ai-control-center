@@ -37,9 +37,7 @@ def _sync_one(engine: Engine, adapter: Adapter, dataset: str) -> dict:
 
     models = sorted(set(runs["model"])) if len(runs) else []
     db.upsert(engine, db.dim_model, [{"model": m} for m in models], ["model"])
-    n_runs = db.upsert(
-        engine, db.fact_run, _records(runs, dataset, adapter.service), db.FACT_KEYS
-    )
+    n_runs = db.upsert(engine, db.fact_run, _records(runs, dataset, adapter.service), db.FACT_KEYS)
     n_quality = db.upsert(
         engine, db.fact_quality, _records(quality, dataset, adapter.service), db.FACT_KEYS
     )
