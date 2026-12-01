@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
-from sqlalchemy import Engine, select
+from sqlalchemy import Engine, func, select
 
 from beacon import db
 from beacon.config import check_dataset
@@ -55,7 +55,7 @@ def _share(part: float, whole: float) -> float:
     return float(part / whole) if whole else 0.0
 
 
-def _summary(group: pd.DataFrame) -> dict:
+def summarize(group: pd.DataFrame) -> dict:
     calls = len(group)
     cost = float(group["cost_usd"].sum())
     cached = float(group["cached_tokens"].sum())
@@ -76,7 +76,7 @@ def daily_from_runs(runs: pd.DataFrame) -> pd.DataFrame:
         return pd.DataFrame(columns=DAILY_COLUMNS)
     runs = runs.assign(day=runs["started_at"].dt.date)
     rows = [
-        {"service": service, "day": day, **_summary(group)}
+        {"service": service, "day": day, **summarize(group)}
         for (service, day), group in runs.groupby(["service", "day"], sort=True)
     ]
     return pd.DataFrame(rows)[DAILY_COLUMNS]
@@ -107,12 +107,20 @@ def load_approvals(engine: Engine, dataset: str) -> pd.DataFrame:
     return _read(engine, stmt, ["created_at"])
 
 
-def sources(engine: Engine, dataset: str) -> list[dict]:
+def sync_states(engine: Engine, dataset: str) -> list[dict]:
     """Every known service with the result of its last sync in this dataset."""
     s, d = db.sync_state, db.dim_service
     stmt = (
-        select(s.c.service, d.c.title, d.c.kind, s.c.status, s.c.detail, s.c.rows, s.c.synced_at)
-        .select_from(s.join(d, d.c.service == s.c.service))
+        select(
+            s.c.service,
+            func.coalesce(d.c.title, s.c.service).label("title"),
+            func.coalesce(d.c.kind, "custom").label("kind"),
+            s.c.status,
+            s.c.detail,
+            s.c.rows,
+            s.c.synced_at,
+        )
+        .select_from(s.outerjoin(d, d.c.service == s.c.service))
         .where(s.c.dataset == check_dataset(dataset))
         .order_by(s.c.service)
     )
@@ -131,7 +139,7 @@ def overview(engine: Engine, dataset: str) -> dict:
     """Everything the first screen of the dashboard needs."""
     runs = load_runs(engine, dataset)
     quality = quality_history(engine, dataset)
-    states = {s["service"]: s for s in sources(engine, dataset)}
+    states = {s["service"]: s for s in sync_states(engine, dataset)}
     titles = _titles(engine)
 
     last_days = []
@@ -152,7 +160,7 @@ def overview(engine: Engine, dataset: str) -> dict:
             "title": titles.get(name, {}).get("title", name),
             "kind": titles.get(name, {}).get("kind", "custom"),
             "sync_status": states.get(name, {}).get("status", "pushed"),
-            **_summary(own),
+            **summarize(own),
             "last7_cost": 0.0,
             "prev7_cost": 0.0,
             "pass_rate": None,
@@ -190,7 +198,7 @@ def overview(engine: Engine, dataset: str) -> dict:
         "dataset": dataset,
         "as_of": as_of.isoformat() if as_of else None,
         "days": int(daily["day"].nunique()) if len(daily) else 0,
-        "totals": _summary(runs),
+        "totals": summarize(runs),
         "services": services,
         "timeline": timeline,
     }

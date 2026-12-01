@@ -1,0 +1,48 @@
+# Alert rules. Every rule has a kind, a name and a severity (info, warning, critical).
+# Optional on any rule:  services: [name, ...]  to check only those services.
+#
+# kinds
+#   error_rate     share of failed calls over the last window_days
+#   p95_latency    95th percentile of call duration in milliseconds over window_days
+#   budget         monthly spend; warns when the forecast passes the budget,
+#                  turns critical once the money is actually spent
+#   quality_drop   newest evaluation against the previous one (two-proportion z-test)
+#   anomaly        a day the detector flagged within the last window_days
+#   source_health  a source that could not be read at the last sync
+
+rules:
+  - name: error-rate
+    kind: error_rate
+    severity: critical
+    threshold: 0.12
+    window_days: 3
+
+  - name: slow-responses
+    kind: p95_latency
+    severity: warning
+    threshold: 45000
+    window_days: 7
+    per_service:
+      ask-your-database: 12000
+
+  - name: monthly-budget
+    kind: budget
+    severity: warning
+    default_budget_usd: 40
+    budgets:
+      pr-copilot: 30
+      ask-your-database: 10
+
+  - name: quality-drop
+    kind: quality_drop
+    severity: critical
+    alpha: 0.05
+
+  - name: unusual-day
+    kind: anomaly
+    severity: warning
+    window_days: 7
+
+  - name: source-health
+    kind: source_health
+    severity: warning
